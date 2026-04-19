@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Claude Conversation Viewer</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', sans-serif;
+      background-color: #fafafa;
+      color: #333;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .container {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      max-width: 80%;
+      margin: 0 auto;
+      width: 100%;
+      background-color: #fff;
+      box-shadow: 0 0 1px rgba(0, 0, 0, 0.1);
+    }
+
+    /* Header */
+    .header {
+      position: sticky;
+      top: 0;
+      background-color: #fff;
+      border-bottom: 1px solid #e5e5e5;
+      padding: 1rem 1.5rem;
+      z-index: 10;
+    }
+
+    .header-title {
+      font-size: 1.25rem;
+      font-weight: 600;
+      color: #1a1a1a;
+      margin-bottom: 0.5rem;
+    }
+
+    .header-meta {
+      display: flex;
+      gap: 1.5rem;
+      font-size: 0.875rem;
+      color: #666;
+    }
+
+    .header-meta span {
+      display: flex;
+      gap: 0.25rem;
+    }
+
+    .header-meta strong {
+      font-weight: 600;
+      color: #333;
+    }
+
+    /* File load bar */
+    .load-bar {
+      background-color: #f0f3ff;
+      border-bottom: 1px solid #d0d9ff;
+      padding: 0.75rem 1.5rem;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .load-button {
+      background-color: #0066cc;
+      color: white;
+      border: none;
+      padding: 0.5rem 1rem;
+      border-radius: 4px;
+      font-size: 0.875rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 0.2s;
+    }
+
+    .load-button:hover {
+      background-color: #0052a3;
+    }
+
+    .load-button:active {
+      background-color: #004080;
+    }
+
+    .load-status {
+      font-size: 0.875rem;
+      color: #666;
+    }
+
+    .load-status.success {
+      color: #2d7c2d;
+    }
+
+    /* Chat area */
+    .chat-area {
+      flex: 1;
+      overflow-y: auto;
+      padding: 1.5rem;
+    }
+
+    /* Empty state */
+    .empty-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      text-align: center;
+      color: #999;
+    }
+
+    .empty-state-icon {
+      font-size: 3rem;
+      margin-bottom: 1rem;
+      opacity: 0.5;
+    }
+
+    .empty-state p {
+      font-size: 1rem;
+      margin-bottom: 0.5rem;
+    }
+
+    .empty-state-hint {
+      font-size: 0.875rem;
+      color: #ccc;
+    }
+
+    /* Message styles */
+    .message {
+      margin-bottom: 1.5rem;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .message.human {
+      align-items: flex-end;
+    }
+
+    .message.assistant {
+      align-items: flex-start;
+    }
+
+    .message-sender {
+      font-weight: 600;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 0.25rem;
+      padding: 0 1rem;
+    }
+
+    .message.human .message-sender {
+      color: #0066cc;
+    }
+
+    .message.assistant .message-sender {
+      color: #666;
+    }
+
+    .message-body {
+      padding: 1rem;
+      border-radius: 8px;
+      word-wrap: break-word;
+      overflow-wrap: break-word;
+    }
+
+    .message.human .message-body {
+      background-color: #e3f2fd;
+      color: #1a1a1a;
+    }
+
+    .message.assistant .message-body {
+      background-color: #f5f5f5;
+      color: #1a1a1a;
+    }
+
+    .message-timestamp {
+      font-size: 0.75rem;
+      color: #999;
+      margin-top: 0.25rem;
+      padding: 0 1rem;
+    }
+
+    .message-meta {
+      display: flex;
+      align-items: center;
+      font-size: 0.75rem;
+      color: #999;
+      margin-top: 0.25rem;
+      padding: 0 1rem;
+      gap: 0.5rem;
+    }
+
+    .branch-badge {
+      background: #e0e0e0;
+      color: #666;
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 10px;
+      cursor: pointer;
+      margin-left: 8px;
+      user-select: none;
+    }
+    .branch-badge:hover {
+      background: #bdbdbd;
+    }
+    .branch-popover {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      background: #fff;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.15);
+      z-index: 100;
+      min-width: 280px;
+      max-width: 400px;
+      max-height: 185px;
+      overflow-y: auto;
+    }
+    .branch-option {
+      padding: 10px 14px;
+      font-size: 13px;
+      cursor: pointer;
+      border-bottom: 1px solid #f0f0f0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: #333;
+    }
+    .branch-option:last-child { border-bottom: none; }
+    .branch-option:hover { background: #f5f5f5; }
+    .branch-option-active { background: #e8f0fe; }
+    .branch-option-active:hover { background: #d2e3fc; }
+
+    .header-subtitle {
+      font-size: 0.875rem;
+      color: #999;
+      margin-top: 0.25rem;
+    }
+
+    /* Code blocks */
+    .message-body code {
+      font-family: 'Monaco', 'Courier New', monospace;
+      font-size: 0.875rem;
+      background-color: rgba(0, 0, 0, 0.05);
+      padding: 0.2em 0.4em;
+      border-radius: 3px;
+    }
+
+    .message-body pre {
+      background-color: #1e1e1e;
+      color: #d4d4d4;
+      padding: 1rem;
+      border-radius: 6px;
+      overflow-x: auto;
+      margin: 0.5rem 0;
+      font-family: 'Monaco', 'Courier New', monospace;
+      font-size: 0.875rem;
+      line-height: 1.5;
+    }
+
+    .message-body pre code {
+      background-color: transparent;
+      padding: 0;
+      color: inherit;
+    }
+
+    /* Tool blocks (collapsible) */
+    .tool-block {
+      margin: 8px 0;
+      border-radius: 6px;
+      overflow: hidden;
+      border: 1px solid #e0e0e0;
+    }
+
+    .tool-block summary {
+      padding: 8px 12px;
+      background: #f0f0f0;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      user-select: none;
+    }
+
+    .tool-block summary:hover {
+      background: #e8e8e8;
+    }
+
+    .tool-use summary {
+      background: #e8f0fe;
+    }
+
+    .tool-result summary {
+      background: #e8f5e9;
+    }
+
+    .tool-error summary {
+      background: #fce8e6;
+      color: #c62828;
+    }
+
+    .tool-input, .tool-output {
+      margin: 0;
+      padding: 10px 12px;
+      font-size: 12px;
+      background: #fafafa;
+      max-height: 300px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+      font-family: 'Monaco', 'Courier New', monospace;
+    }
+
+    .tool-integration {
+      color: #888;
+      font-size: 11px;
+    }
+
+    .tool-message {
+      color: #555;
+      font-style: italic;
+      font-size: 12px;
+      flex: 1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .file-image {
+      max-width: 100%;
+      max-height: 300px;
+      border-radius: 6px;
+      margin: 4px 0;
+      display: block;
+    }
+
+    .file-placeholder {
+      background: #f0f0f0;
+      padding: 8px;
+      border-radius: 4px;
+      font-size: 12px;
+      color: #666;
+    }
+
+    /* Scrollbar styling */
+    .chat-area::-webkit-scrollbar {
+      width: 8px;
+    }
+
+    .chat-area::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    .chat-area::-webkit-scrollbar-thumb {
+      background-color: #ccc;
+      border-radius: 4px;
+    }
+
+    .chat-area::-webkit-scrollbar-thumb:hover {
+      background-color: #999;
+    }
+
+    /* Responsive */
+    @media (max-width: 600px) {
+      .container {
+        max-width: 100%;
+      }
+
+      .header {
+        padding: 1rem;
+      }
+
+      .load-bar {
+        padding: 0.75rem 1rem;
+      }
+
+      .chat-area {
+        padding: 1rem;
+      }
+
+      .message-body {
+        max-width: 95%;
+      }
+
+      .header-meta {
+        flex-direction: column;
+        gap: 0.25rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Header -->
+    <div class="header">
+      <div class="header-title" id="conversationTitle">Claude Conversation</div>
+      <div class="header-meta">
+        <span id="modelInfo">Model: <strong>-</strong></span>
+        <span id="dateInfo">Created: <strong>-</strong></span>
+      </div>
+    </div>
+
+    <!-- Load bar -->
+    <div class="load-bar">
+      <button class="load-button" id="loadButton">Load JSON</button>
+      <span class="load-status" id="loadStatus">Ready for file upload or drag-and-drop</span>
+      <input
+        type="file"
+        id="fileInput"
+        accept=".json"
+        style="display: none;"
+      >
+    </div>
+
+    <!-- Chat area -->
+    <div class="chat-area" id="chatArea">
+      <div class="empty-state">
+        <div class="empty-state-icon">&#128172;</div>
+        <p>Drop a Claude conversation JSON here or click 'Load JSON'</p>
+        <div class="empty-state-hint">Supports Claude conversation backups</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ============================================================================
+    // File Loading
+    // ============================================================================
+
+    const fileInput = document.getElementById('fileInput');
+    const loadButton = document.getElementById('loadButton');
+    const loadStatus = document.getElementById('loadStatus');
+    const chatArea = document.getElementById('chatArea');
+
+    // Module-level state for branch switching
+    let _messageMap = new Map();
+    let _childrenMap = new Map();
+    let _currentData = null;
+
+    // Button click to open file dialog
+    loadButton.addEventListener('click', () => {
+      fileInput.click();
+    });
+
+    // File input change (user selected file)
+    fileInput.addEventListener('change', (event) => {
+      const file = event.target.files[0];
+      if (file) {
+        handleFileLoad(file);
+      }
+    });
+
+    // Drag and drop
+    document.addEventListener('dragover', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      document.body.style.backgroundColor = '#f0f3ff';
+    });
+
+    document.addEventListener('dragleave', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      document.body.style.backgroundColor = '#fafafa';
+    });
+
+    document.addEventListener('drop', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      document.body.style.backgroundColor = '#fafafa';
+
+      const files = event.dataTransfer.files;
+      if (files.length > 0) {
+        const file = files[0];
+        if (file.type === 'application/json' || file.name.endsWith('.json')) {
+          handleFileLoad(file);
+        } else {
+          loadStatus.textContent = 'Error: Please drop a JSON file';
+          loadStatus.style.color = '#d32f2f';
+        }
+      }
+    });
+
+    // Handle file load
+    function handleFileLoad(file) {
+      const reader = new FileReader();
+
+      reader.onload = (event) => {
+        try {
+          const data = JSON.parse(event.target.result);
+          loadStatus.textContent = `Loaded: ${file.name}`;
+          loadStatus.classList.add('success');
+          renderConversation(data);
+        } catch (error) {
+          loadStatus.textContent = `Error parsing JSON: ${error.message}`;
+          loadStatus.style.color = '#d32f2f';
+        }
+      };
+
+      reader.onerror = () => {
+        loadStatus.textContent = 'Error reading file';
+        loadStatus.style.color = '#d32f2f';
+      };
+
+      reader.readAsText(file);
+    }
+
+    // ============================================================================
+    // Conversation Rendering
+    // ============================================================================
+
+    function renderConversation(data) {
+      _currentData = data;
+
+      // Update header with conversation metadata
+      if (data.name) {
+        document.getElementById('conversationTitle').textContent = data.name;
+      }
+
+      if (data.model) {
+        document.getElementById('modelInfo').innerHTML =
+          `Model: <strong>${escapeHtml(data.model)}</strong>`;
+      }
+
+      if (data.created_at) {
+        const date = new Date(data.created_at);
+        document.getElementById('dateInfo').innerHTML =
+          `Created: <strong>${date.toLocaleDateString()} ${date.toLocaleTimeString()}</strong>`;
+      }
+
+      if (!data.chat_messages || !Array.isArray(data.chat_messages)) {
+        chatArea.innerHTML = '<div class="empty-state"><p>No messages found</p></div>';
+        return;
+      }
+
+      // Build module-level maps
+      _messageMap = new Map();
+      for (const message of data.chat_messages) {
+        _messageMap.set(message.uuid, message);
+      }
+
+      _childrenMap = new Map();
+      for (const message of data.chat_messages) {
+        const parentUuid = message.parent_message_uuid || '00000000-0000-4000-8000-000000000000';
+        if (!_childrenMap.has(parentUuid)) {
+          _childrenMap.set(parentUuid, []);
+        }
+        _childrenMap.get(parentUuid).push(message.uuid);
+      }
+
+      renderThread(data.current_leaf_message_uuid);
+    }
+
+    function findLeaf(startUuid) {
+      // DFS following the most recent (last) child to find the deepest leaf
+      let uuid = startUuid;
+      while (true) {
+        const children = _childrenMap.get(uuid) || [];
+        if (children.length === 0) return uuid;
+        uuid = children[children.length - 1];
+      }
+    }
+
+    function renderThread(leafUuid, autoScroll = true) {
+      chatArea.innerHTML = '';
+
+      const rootUuid = '00000000-0000-4000-8000-000000000000';
+      const canonicalThread = [];
+      const canonicalPath = new Set();
+      let currentUuid = leafUuid;
+
+      while (currentUuid && currentUuid !== rootUuid) {
+        const message = _messageMap.get(currentUuid);
+        if (!message) break;
+        canonicalThread.unshift(message);
+        canonicalPath.add(currentUuid);
+        currentUuid = message.parent_message_uuid;
+      }
+
+      for (const message of canonicalThread) {
+        const messageEl = createMessageElement(message, canonicalPath);
+        chatArea.appendChild(messageEl);
+      }
+
+      // Update header subtitle
+      const header = document.querySelector('.header');
+      let subtitle = header.querySelector('.header-subtitle');
+      if (!subtitle) {
+        subtitle = document.createElement('div');
+        subtitle.className = 'header-subtitle';
+        header.appendChild(subtitle);
+      }
+      subtitle.textContent = `${canonicalThread.length} messages in thread`;
+
+      if (autoScroll) chatArea.scrollTop = chatArea.scrollHeight;
+    }
+
+    function getTextSnippet(message, maxLen = 60) {
+      if (!message.content) return '(no content)';
+      for (const block of message.content) {
+        if (block.type === 'text' && block.text) {
+          const t = block.text.trim().replace(/\s+/g, ' ');
+          return t.length > maxLen ? t.slice(0, maxLen) + '...' : t;
+        }
+      }
+      for (const block of message.content) {
+        if (block.type === 'tool_use') return `[tool: ${block.name}]`;
+      }
+      return '(no text)';
+    }
+
+    function createMessageElement(message, canonicalPath) {
+      const sender = message.sender || 'assistant';
+      const messageDiv = document.createElement('div');
+      messageDiv.className = `message message-${sender}`;
+      messageDiv.setAttribute('data-uuid', message.uuid);
+
+      const senderDiv = document.createElement('div');
+      senderDiv.className = 'message-sender';
+      senderDiv.textContent = sender === 'human' ? 'Human' : 'Assistant';
+
+      const contentDiv = document.createElement('div');
+      contentDiv.className = 'message-body';
+      contentDiv.innerHTML = renderMessageContent(message);
+
+      const metaDiv = document.createElement('div');
+      metaDiv.className = 'message-meta';
+
+      const timeSpan = document.createElement('span');
+      timeSpan.className = 'message-timestamp';
+      timeSpan.textContent = new Date(message.created_at).toLocaleString();
+      metaDiv.appendChild(timeSpan);
+
+      const children = _childrenMap.get(message.uuid) || [];
+      if (children.length > 1) {
+        const wrapper = document.createElement('span');
+        wrapper.style.position = 'relative';
+
+        const badgeSpan = document.createElement('span');
+        badgeSpan.className = 'branch-badge';
+        badgeSpan.textContent = `${children.length} branches`;
+
+        const popover = document.createElement('div');
+        popover.className = 'branch-popover';
+        popover.style.display = 'none';
+
+        children.forEach((childUuid, i) => {
+          const childMsg = _messageMap.get(childUuid);
+          if (!childMsg) return;
+          const leafUuid = findLeaf(childUuid);
+          const isActive = canonicalPath.has(childUuid);
+          const item = document.createElement('div');
+          item.className = 'branch-option' + (isActive ? ' branch-option-active' : '');
+          item.textContent = getTextSnippet(childMsg);
+          item.addEventListener('click', (e) => {
+            e.stopPropagation();
+            popover.style.display = 'none';
+            renderThread(leafUuid, false);
+          });
+          popover.appendChild(item);
+        });
+
+        badgeSpan.addEventListener('click', (e) => {
+          e.stopPropagation();
+          // Close all other open popovers
+          document.querySelectorAll('.branch-popover').forEach(p => {
+            if (p !== popover) p.style.display = 'none';
+          });
+          popover.style.display = popover.style.display === 'none' ? 'block' : 'none';
+        });
+
+        document.addEventListener('click', () => { popover.style.display = 'none'; }, { once: false });
+
+        wrapper.appendChild(badgeSpan);
+        wrapper.appendChild(popover);
+        metaDiv.appendChild(wrapper);
+      }
+
+      messageDiv.appendChild(senderDiv);
+      messageDiv.appendChild(contentDiv);
+      messageDiv.appendChild(metaDiv);
+
+      return messageDiv;
+    }
+
+    function renderMessageContent(message) {
+      let html = '';
+
+      // Process content array
+      if (message.content && Array.isArray(message.content)) {
+        for (const block of message.content) {
+          if (block.type === 'text') {
+            html += renderTextContent(block);
+          } else if (block.type === 'tool_use') {
+            html += renderToolUse(block);
+          } else if (block.type === 'tool_result') {
+            html += renderToolResult(block);
+          }
+        }
+      }
+
+      // Process files array
+      if (message.files && Array.isArray(message.files)) {
+        for (const file of message.files) {
+          if (file.file_kind === 'image') {
+            html += renderImageFile(file);
+          }
+        }
+      }
+
+      return html || '<p>(empty message)</p>';
+    }
+
+    function renderTextContent(block) {
+      if (!block.text) return '';
+      return markdownToHtml(block.text);
+    }
+
+    function renderToolUse(block) {
+      const name = escapeHtml(block.name || 'Tool');
+      const integration = escapeHtml(block.integration_name || '');
+      const message = escapeHtml(block.message || '');
+      const input = JSON.stringify(block.input || {}, null, 2);
+
+      return `<details class="tool-block tool-use">
+        <summary>
+          <span class="tool-name">${name}</span>
+          ${integration ? `<span class="tool-integration">${integration}</span>` : ''}
+          ${message ? `<span class="tool-message">${message}</span>` : ''}
+        </summary>
+        <pre class="tool-input">${escapeHtml(input)}</pre>
+      </details>`;
+    }
+
+    function renderToolResult(block) {
+      const name = escapeHtml(block.name || 'Result');
+      const message = escapeHtml(block.message || '');
+      const isError = block.is_error || false;
+      let outputText = '';
+
+      if (block.content) {
+        if (Array.isArray(block.content)) {
+          for (const item of block.content) {
+            if (item.type === 'text' && item.text) {
+              outputText += item.text;
+            }
+          }
+        } else if (typeof block.content === 'string') {
+          outputText = block.content;
+        }
+      } else if (block.display_content) {
+        if (Array.isArray(block.display_content)) {
+          outputText = block.display_content.map(item =>
+            typeof item === 'string' ? item : JSON.stringify(item)
+          ).join('\n');
+        } else {
+          outputText = String(block.display_content);
+        }
+      }
+
+      const errorClass = isError ? 'tool-error' : '';
+      const messageText = message || (outputText ? outputText.substring(0, 100) : '');
+
+      return `<details class="tool-block tool-result ${errorClass}">
+        <summary>
+          <span class="tool-name">Result: ${name}</span>
+          ${messageText ? `<span class="tool-message">${messageText}</span>` : ''}
+        </summary>
+        <pre class="tool-output">${escapeHtml(outputText)}</pre>
+      </details>`;
+    }
+
+    function renderImageFile(file) {
+      const fileName = escapeHtml(file.file_name || 'image');
+      const thumbnailUrl = file.thumbnail_url || '';
+
+      if (!thumbnailUrl) {
+        return `<div class="file-placeholder">${fileName}</div>`;
+      }
+
+      return `<img
+        class="file-image"
+        src="${escapeHtml(thumbnailUrl)}"
+        alt="${fileName}"
+        onerror="this.replaceWith(Object.assign(document.createElement('div'), {className: 'file-placeholder', textContent: '${escapeHtml(fileName)}'}));"
+      >`;
+    }
+
+    function markdownToHtml(text) {
+      // HTML escape first
+      text = escapeHtml(text);
+
+      // Split into lines for list and block processing
+      const lines = text.split('\n');
+      let html = '';
+      let i = 0;
+
+      while (i < lines.length) {
+        const line = lines[i];
+
+        // Horizontal rule
+        if (line.trim() === '---') {
+          html += '<hr>';
+          i++;
+          continue;
+        }
+
+        // Unordered list
+        if (/^[\s]*([-*])\s/.test(line)) {
+          const listHtml = parseUnorderedList(lines, i);
+          html += listHtml.html;
+          i = listHtml.nextIndex;
+          continue;
+        }
+
+        // Ordered list
+        if (/^[\s]*\d+\.\s/.test(line)) {
+          const listHtml = parseOrderedList(lines, i);
+          html += listHtml.html;
+          i = listHtml.nextIndex;
+          continue;
+        }
+
+        // Headers
+        const headerMatch = line.match(/^(#{1,3})\s+(.+)$/);
+        if (headerMatch) {
+          const level = headerMatch[1].length;
+          const headerText = processInlineMarkdown(headerMatch[2]);
+          html += `<h${level}>${headerText}</h${level}>`;
+          i++;
+          continue;
+        }
+
+        // Fenced code blocks
+        if (line.trim().startsWith('```')) {
+          const codeHtml = parseCodeBlock(lines, i);
+          html += codeHtml.html;
+          i = codeHtml.nextIndex;
+          continue;
+        }
+
+        // Paragraph (non-empty lines)
+        if (line.trim().length > 0) {
+          const paragraph = processInlineMarkdown(line);
+          html += `<p>${paragraph}</p>`;
+          i++;
+          continue;
+        }
+
+        // Empty lines
+        i++;
+      }
+
+      return html;
+    }
+
+    function parseUnorderedList(lines, startIndex) {
+      let html = '<ul>';
+      let i = startIndex;
+
+      while (i < lines.length) {
+        const line = lines[i];
+        const match = line.match(/^[\s]*([-*])\s+(.+)$/);
+
+        if (!match) break;
+
+        const itemText = processInlineMarkdown(match[2]);
+        html += `<li>${itemText}</li>`;
+        i++;
+      }
+
+      html += '</ul>';
+      return { html, nextIndex: i };
+    }
+
+    function parseOrderedList(lines, startIndex) {
+      let html = '<ol>';
+      let i = startIndex;
+
+      while (i < lines.length) {
+        const line = lines[i];
+        const match = line.match(/^[\s]*\d+\.\s+(.+)$/);
+
+        if (!match) break;
+
+        const itemText = processInlineMarkdown(match[1]);
+        html += `<li>${itemText}</li>`;
+        i++;
+      }
+
+      html += '</ol>';
+      return { html, nextIndex: i };
+    }
+
+    function parseCodeBlock(lines, startIndex) {
+      const openLine = lines[startIndex];
+      const langMatch = openLine.match(/```(\w*)/);
+      const lang = langMatch ? langMatch[1] : '';
+      let codeLines = [];
+      let i = startIndex + 1;
+
+      while (i < lines.length) {
+        if (lines[i].trim().startsWith('```')) {
+          break;
+        }
+        codeLines.push(lines[i]);
+        i++;
+      }
+
+      const codeText = codeLines.join('\n');
+      const langClass = lang ? ` class="language-${escapeHtml(lang)}"` : '';
+      const html = `<pre><code${langClass}>${escapeHtml(codeText)}</code></pre>`;
+
+      return { html, nextIndex: i + 1 };
+    }
+
+    function processInlineMarkdown(text) {
+      // Process inline markdown: bold, italic, inline code, links
+      // Order matters: process code first (to avoid processing markdown inside code)
+
+      // Inline code: `code`
+      text = text.replace(/`([^`]+)`/g, '<code>$1</code>');
+
+      // Bold: **text**
+      text = text.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+
+      // Italic: *text* (but not ** which is bold)
+      text = text.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+
+      // Links: [text](url)
+      text = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank">$1</a>');
+
+      return text;
+    }
+
+    // Helper: escape HTML entities
+    function escapeHtml(text) {
+      const map = {
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#039;'
+      };
+      return String(text).replace(/[&<>"']/g, (char) => map[char]);
+    }
+  </script>
+</body>
+</html>
