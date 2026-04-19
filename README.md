@@ -4,7 +4,7 @@ A single-file HTML viewer for Claude conversation exports.
 
 ## Usage
 
-1. Open `conversation-viewer.html` in any browser
+1. Open [https://bachsofttrick.github.io/claude-conversation-viewer](https://bachsofttrick.github.io/claude-conversation-viewer) in any browser
 2. Click **Load JSON** or drag and drop a `.json` file onto the page
 3. The conversation renders immediately
 
