@@ -12,12 +12,12 @@ let _messageMap = new Map();
 let _childrenMap = new Map();
 let _currentData = null;
 
-// Button click to open file dialog
+// Open the hidden file picker when the visible load button is clicked.
 loadButton.addEventListener('click', () => {
   fileInput.click();
 });
 
-// File input change (user selected file)
+// Start loading the selected file after the user chooses it in the file picker.
 fileInput.addEventListener('change', (event) => {
   const file = event.target.files[0];
   if (file) {
@@ -25,7 +25,7 @@ fileInput.addEventListener('change', (event) => {
   }
 });
 
-// Drag and drop
+// Allow a dragged file to enter the page without the browser opening it.
 document.addEventListener('dragover', (event) => {
   event.preventDefault();
   event.stopPropagation();
@@ -43,6 +43,7 @@ document.addEventListener('drop', (event) => {
   event.stopPropagation();
   document.body.style.backgroundColor = '#fafafa';
 
+  // Only the first dropped file is used by this viewer.
   const files = event.dataTransfer.files;
   if (files.length > 0) {
     const file = files[0];
@@ -55,10 +56,12 @@ document.addEventListener('drop', (event) => {
   }
 });
 
-// Handle file load
+// Read a file as text, parse its JSON, and render the conversation it contains.
+// FileReader callbacks are used because browser file access is asynchronous.
 function handleFileLoad(file) {
   const reader = new FileReader();
 
+  // Parse and display the file after FileReader has finished reading it.
   reader.onload = (event) => {
     try {
       const data = JSON.parse(event.target.result);
@@ -71,6 +74,7 @@ function handleFileLoad(file) {
     }
   };
 
+  // Report errors caused by the browser failing to read the local file.
   reader.onerror = () => {
     loadStatus.textContent = 'Error reading file';
     loadStatus.style.color = '#d32f2f';
@@ -84,6 +88,7 @@ function handleFileLoad(file) {
 // ============================================================================
 
 function renderConversation(data) {
+  // Store the loaded export so branch-related functions can use the same data.
   _currentData = data;
 
   // Update header with conversation metadata
@@ -107,13 +112,13 @@ function renderConversation(data) {
     return;
   }
 
-  // Build module-level maps
+  // Index messages by UUID so parent and child relationships can be resolved quickly.
   _messageMap = new Map();
   for (const message of data.chat_messages) {
     _messageMap.set(message.uuid, message);
   }
 
-  _childrenMap = new Map();
+  // Build a second index containing every message UUID grouped by its parent UUID.
   for (const message of data.chat_messages) {
     const parentUuid = message.parent_message_uuid || '00000000-0000-4000-8000-000000000000';
     if (!_childrenMap.has(parentUuid)) {
@@ -126,7 +131,9 @@ function renderConversation(data) {
 }
 
 function findLeaf(startUuid) {
-  // DFS following the most recent (last) child to find the deepest leaf
+  // Follow the last child at each level until reaching a message with no children.
+  // Conversation exports keep child order, so the last child represents the most
+  // recent continuation used when a branch leaf is not explicitly selected.
   let uuid = startUuid;
   while (true) {
     const children = _childrenMap.get(uuid) || [];
@@ -136,6 +143,8 @@ function findLeaf(startUuid) {
 }
 
 function renderThread(leafUuid, autoScroll = true) {
+  // Rebuild the visible thread from the selected leaf instead of incrementally
+  // updating the DOM. This keeps branch switching and the displayed path in sync.
   chatArea.innerHTML = '';
 
   const rootUuid = '00000000-0000-4000-8000-000000000000';
@@ -143,6 +152,8 @@ function renderThread(leafUuid, autoScroll = true) {
   const canonicalPath = new Set();
   let currentUuid = leafUuid;
 
+  // Walk backward from the leaf to the root, then prepend each message so the
+  // resulting array is displayed in normal conversation order.
   while (currentUuid && currentUuid !== rootUuid) {
     const message = _messageMap.get(currentUuid);
     if (!message) break;
@@ -170,6 +181,7 @@ function renderThread(leafUuid, autoScroll = true) {
 }
 
 function getTextSnippet(message, maxLen = 60) {
+  // Return a short label for branch choices, preferring readable text over tool data.
   if (!message.content) return '(no content)';
   for (const block of message.content) {
     if (block.type === 'text' && block.text) {
@@ -184,6 +196,8 @@ function getTextSnippet(message, maxLen = 60) {
 }
 
 function createMessageElement(message, canonicalPath) {
+  // Build the complete DOM element for one message, including sender, content,
+  // timestamp, and a branch selector when the message has multiple children.
   const sender = message.sender || 'assistant';
   const messageDiv = document.createElement('div');
   messageDiv.className = `message message-${sender}`;
@@ -205,6 +219,7 @@ function createMessageElement(message, canonicalPath) {
   timeSpan.textContent = new Date(message.created_at).toLocaleString();
   metaDiv.appendChild(timeSpan);
 
+  // A message with multiple children is a branching point in the conversation tree.
   const children = _childrenMap.get(message.uuid) || [];
   if (children.length > 1) {
     const wrapper = document.createElement('span');
@@ -218,7 +233,8 @@ function createMessageElement(message, canonicalPath) {
     popover.className = 'branch-popover';
     popover.style.display = 'none';
 
-    children.forEach((childUuid, i) => {
+    // Each option renders the deepest thread below one immediate child.
+    children.forEach((childUuid) => {
       const childMsg = _messageMap.get(childUuid);
       if (!childMsg) return;
       const leafUuid = findLeaf(childUuid);
@@ -226,6 +242,7 @@ function createMessageElement(message, canonicalPath) {
       const item = document.createElement('div');
       item.className = 'branch-option' + (isActive ? ' branch-option-active' : '');
       item.textContent = getTextSnippet(childMsg);
+      // Switch to the selected branch while keeping the popover closed.
       item.addEventListener('click', (e) => {
         e.stopPropagation();
         popover.style.display = 'none';
@@ -234,6 +251,7 @@ function createMessageElement(message, canonicalPath) {
       popover.appendChild(item);
     });
 
+    // Toggle this branch menu and close menus belonging to other messages.
     badgeSpan.addEventListener('click', (e) => {
       e.stopPropagation();
       // Close all other open popovers
@@ -243,6 +261,7 @@ function createMessageElement(message, canonicalPath) {
       popover.style.display = popover.style.display === 'none' ? 'block' : 'none';
     });
 
+    // Clicking elsewhere on the document dismisses the branch menu.
     document.addEventListener('click', () => { popover.style.display = 'none'; }, { once: false });
 
     wrapper.appendChild(badgeSpan);
@@ -258,9 +277,10 @@ function createMessageElement(message, canonicalPath) {
 }
 
 function renderMessageContent(message) {
+  // Convert each supported content block into HTML, then append any attached images.
   let html = '';
 
-  // Process content array
+  // Content blocks may contain text, tool calls, or tool results in export order.
   if (message.content && Array.isArray(message.content)) {
     for (const block of message.content) {
       if (block.type === 'text') {
@@ -273,7 +293,7 @@ function renderMessageContent(message) {
     }
   }
 
-  // Process files array
+  // Image files are rendered after content blocks, matching the export structure.
   if (message.files && Array.isArray(message.files)) {
     for (const file of message.files) {
       if (file.file_kind === 'image') {
@@ -286,11 +306,13 @@ function renderMessageContent(message) {
 }
 
 function renderTextContent(block) {
+  // Send text through the markdown renderer while ignoring empty text blocks.
   if (!block.text) return '';
   return markdownToHtml(block.text);
 }
 
 function renderToolUse(block) {
+  // Render a tool invocation as a collapsible panel so large inputs stay readable.
   const name = escapeHtml(block.name || 'Tool');
   const integration = escapeHtml(block.integration_name || '');
   const message = escapeHtml(block.message || '');
@@ -307,6 +329,8 @@ function renderToolUse(block) {
 }
 
 function renderToolResult(block) {
+  // Use specialized cards for known integrations and a generic collapsible panel
+  // for every other tool result.
   const toolName = block.name || 'Result';
 
   if (toolName === 'web_fetch') {
@@ -359,6 +383,7 @@ function renderToolResult(block) {
 }
 
 function renderWebFetchResult(block) {
+  // Turn a successful web fetch into a link card; display a compact error otherwise.
   const isError = block.is_error || false;
   const dc = block.display_content;
   const link = dc && dc.link ? dc.link : null;
@@ -385,6 +410,7 @@ function renderWebFetchResult(block) {
 }
 
 function renderWebSearchResult(block) {
+  // Extract knowledge items with URLs and present each result as an external link.
   const items = (block.content || []).filter(item => item.type === 'knowledge' && item.url);
   if (items.length === 0) {
     return `<div class="web-fetch-error">&#9888; No search results</div>`;
@@ -409,6 +435,7 @@ function renderWebSearchResult(block) {
 }
 
 function renderMessageComposeResult(block) {
+  // Parse the tool's JSON text and display its summary plus message variants.
   let parsed = null;
   if (block.content && Array.isArray(block.content)) {
     for (const item of block.content) {
@@ -440,6 +467,7 @@ function renderMessageComposeResult(block) {
 }
 
 function renderImageFile(file) {
+  // Render an image thumbnail when available and fall back to its filename otherwise.
   const fileName = escapeHtml(file.file_name || 'image');
   const thumbnailUrl = file.thumbnail_url || '';
 
@@ -456,10 +484,11 @@ function renderImageFile(file) {
 }
 
 function markdownToHtml(text) {
-  // HTML escape first
+  // Convert the limited markdown supported by this viewer into escaped HTML.
+  // Escaping happens first so user-provided text cannot be interpreted as markup.
   text = escapeHtml(text);
 
-  // Split into lines for list and block processing
+  // Line-by-line parsing makes block constructs such as lists and code fences explicit.
   const lines = text.split('\n');
   let html = '';
   let i = 0;
@@ -524,6 +553,7 @@ function markdownToHtml(text) {
 }
 
 function parseUnorderedList(lines, startIndex) {
+  // Consume consecutive unordered-list lines and return the next unprocessed index.
   let html = '<ul>';
   let i = startIndex;
 
@@ -543,6 +573,7 @@ function parseUnorderedList(lines, startIndex) {
 }
 
 function parseOrderedList(lines, startIndex) {
+  // Consume consecutive ordered-list lines and return the next unprocessed index.
   let html = '<ol>';
   let i = startIndex;
 
@@ -562,6 +593,7 @@ function parseOrderedList(lines, startIndex) {
 }
 
 function parseCodeBlock(lines, startIndex) {
+  // Collect code until the closing fence and preserve its optional language class.
   const openLine = lines[startIndex];
   const langMatch = openLine.match(/```(\w*)/);
   const lang = langMatch ? langMatch[1] : '';
@@ -602,7 +634,8 @@ function processInlineMarkdown(text) {
   return text;
 }
 
-// Helper: escape HTML entities
+// Escape characters that could otherwise be interpreted as HTML when content is
+// inserted with innerHTML or included in generated markup attributes.
 function escapeHtml(text) {
   const map = {
     '&': '&amp;',
